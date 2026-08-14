@@ -29,7 +29,8 @@ extern "C"
      float *div,
      float profile_max_height,
      float profile_min_height,
-     float profile_height_interval
+     float profile_height_interval,
+     int   slice_delta_azimuth
     );
 }
 
@@ -81,7 +82,8 @@ void RadxEvad (
  float *div,
  float profile_max_height = 20.0,
  float profile_min_height = 0.5,
- float profile_height_interval = 0.5
+ float profile_height_interval = 0.5,
+ int slice_delta_azimuth = 2
 ) 
 {
 
@@ -207,7 +209,7 @@ void RadxEvad (
   int _params_debug = 0;
   int Params_DEBUG_VERBOSE = 0;
   int Params_DEBUG_EXTRA = 3;
-  int _params_slice_delta_azimuth = 2;
+  int _params_slice_delta_azimuth = slice_delta_azimuth;
   int _params_min_vel_values_per_slice = 3;
   int _params_n_slices_for_vel_median = 5;
   // int _params_max_to_from_direction_error = 45;
@@ -1695,6 +1697,7 @@ auto computeSolutionForRing = [&](
 
   printf("in computeSolutionForRing\n");
   printf("  velArray = %f %f %f\n", velArray[0], velArray[1], velArray[2]);
+  printf("_nAzSlices = %d\n", _nAzSlices);
 
   // load up vel points in azimuth slices
 
@@ -1710,6 +1713,7 @@ auto computeSolutionForRing = [&](
     slice.unfoldedVel = 0;
     slice.foldInterval = 0;
     _computeFf(slice.meanAz, slice.ff);
+    printf("islice %d: ffs: %f %f %f %f %f %f %f\n", islice, slice.ff[0],  slice.ff[1], slice.ff[2], slice.ff[3], slice.ff[4], slice.ff[5], slice.ff[6]);
     _ring.slices.push_back(slice);
   } // islice
 
@@ -1720,10 +1724,10 @@ auto computeSolutionForRing = [&](
   //const vector<RadxRay *> &rays = _readVol.getRays();
   int ngood = 0;
 
-  //printf("in computeSolutionForRing: 1 nrays=%zu\n", nrays);
+  printf("in computeSolutionForRing: 1 nrays=%zu\n", nrays);
   for (size_t iray = 0; iray < nrays; iray++) { 
     
-    //printf("in computeSolutionForRing: 2 iray=%zu\n", iray);
+    printf("in computeSolutionForRing: 2 iray=%zu\n", iray);
     const float ray = velArray[iray];
 
     // get az
@@ -1977,7 +1981,7 @@ auto computeSolutionForRing = [&](
   //for (size_t isweep = 0; isweep < radxSweeps.size(); isweep++) {
   for (size_t isweep = 0; isweep < nsweeps; isweep++) {
    
-    printf("isweep = %zu\n", isweep);
+    printf("isweep = %zu nsweeps = %zu\n", isweep, nsweeps);
  
     //const RadxSweep *sweep = radxSweeps[isweep];
     double elev = elevs[isweep]; // sweep->getFixedAngleDeg();
@@ -2042,8 +2046,19 @@ auto computeSolutionForRing = [&](
                          (rangeMeters * cos(_ring.elevStar * DEG_TO_RAD)));
 
       // compute wind solution for the ring
-      size_t rayIdx = sweep_index[isweep];
-      if (computeSolutionForRing(isweep, elev, &rays[rayIdx], nrays, nGates, azs, nyquist) == 0) {
+      size_t rayIdx = 0;
+      size_t lastRayIdx = sweep_index[isweep];
+      if (isweep == 0) {
+        rayIdx = 0;
+      } else {
+        rayIdx = sweep_index[isweep-1];
+      }
+// assume first ray index = 0, we cannot know the total number of rays
+      printf("lastRayIdx = %zu, rayIdx = %zu, nsweeps = %zu\n", lastRayIdx, rayIdx, nsweeps);
+      size_t nraysForSweep = lastRayIdx - rayIdx + 1;
+if (nraysForSweep > 50 ) exit(1);
+      if (computeSolutionForRing(isweep, elev, &rays[rayIdx], nraysForSweep, 
+        nGates, azs, nyquist) == 0) {
         ngood++;
       }
 

@@ -38,8 +38,8 @@
 // #include <string>
 
 
-  using std::vector;
-  using std::string;
+  //using std::vector;
+  //using std::string;
 
   int OK;
 

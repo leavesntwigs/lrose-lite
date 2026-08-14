@@ -592,3 +592,309 @@ VARIANCE & RMS ERROR are nan, because sumSqDiff is nan, because slice.modelVel i
 
 I changed the max_to... parameter to 180 from 45 and then there was output, but the dimensions of ht, uu, vv, ... are more than the # of sweeps.
 
+TODO: Consider using masked arrays instead of missing values.
+TODO: how to send optional parameters to C++ function???
+
+Considering conda-forge packaging ...
+(base) eol-amalfi:RadxEvadF brenda$ g++ -dynamiclib  -I./include RadxEvad.cc ./lib/libtoolsa.a ./lib/libphysics.a ./lib/librapmath.a  -o lroselite.dylib
+
+1. build a dynamic library: lroselite
+   a. rebuild lrose libraries as dynamic libs and then test lroselite again. (on galapagos since I just built lrose-core there).
+2. include static versions of the dependent LROSE libraries. conda-forge doesn't like static libraries
+3. build and test conda-forge packaging on mac & linux (eol servers or containers on galapagos?)
+
+
+** Wait a minute, Ammar packaged the binary versions of libraries.
+
+Use Linux-Anvil docker image:
+	* uses standard conda-forge GLIBC baseline
+	* linux-anvil-alma9      <<<===  install Docker on galapagos, also try to get this image on amalfi
+	* COMPLICATION: Docker now requires a subscription? Cannot install it on galapagos from Self-Service; :\
+
+Are there other ways to package it?
+	* podman?
+	* micromamba-native
+	* ???
+
+7/8/2026
+First, 
+Use PyPl to package and distribute lroselite
+https://packaging.python.org/en/latest/tutorials/packaging-projects/
+Note: this can also generate a SHA256 key which is needed in step 8 of conda-forge packaging.
+
+Try packaging titan display
+ 1. PyPI Python Package Index (PyPI).
+    a. work through PyPI tutorial (https://packaging.python.org/en/latest/tutorials/packaging-projects/)
+       (base) eol-amalfi:titan brenda$ mamba create -n pypipackaging pip
+   
+       * The directory containing the Python files should match the project name. This simplifies the configuration and is more obvious to users who install the package.
+       * __init__.py file allows users to import the directory as a regular package; the file can be empty.
+       * run all of the commands in this tutorial within the packaging_tutorial directory.
+       * tutorial uses Hatchling by default
+
+  538  python3 -m pip install --upgrade build
+  539  python3.9 -m pip install --upgrade pip
+  540  python3 -m pip install --upgrade build
+  541  python3 -m build
+Successfully built example_package_brenda-0.0.1.tar.gz and example_package_brenda-0.0.1-py3-none-any.whl
+ 2. create account on TestPyPI and setup authentication; public profile 
+ 3. Uploading the distribution archive
+ 4.  
+
+Ammar used setuptools and setuptools.build_meta and wheel
+
+ 2. conda-forge
+ 
+
+follow the instructions here:
+https://conda-forge.org/docs/maintainer/adding_pkgs/
+
+1. source code into a tarball, downloaded from a site.
+    * how to manage the lrose libraries?
+    * subset of lrose with just code for the libraries? and cmake files?
+    * libphysics.a, librapmath.a, libtoolsa.a
+    * includes: physics, toolsa, rapmath ...
+2. fork and clone the staged-recipes repository from GitHub
+
+5.  ...staged-recipes/recipes/lroselite
+...
+
+
+7/24/2026
+Prepare RadxEvadF for a notebook running on lrose science gateway on JetStream
+1. lrose libraries are here:
+jovyan@jupyter-leavesntwigs:~/lrose-hub/notebooks$ ls /usr/local/lrose/lib
+libFiltAlg.so         libRefract.so  libdataport.so  libgrib2.so    librapformats.so  libtoolsa.so
+libFiltAlgVirtVol.so  libSolo.so     libdidss.so     libhydro.so    librapmath.so
+libFmq.so             libSpdb.so     libdsdata.so    libkd.so       librapplot.so
+libMdv.so             libadvect.so   libdsserver.so  libphysics.so  libshapelib.so
+libNcxx.so            libcidd.so     libeuclid.so    libqtplot.so   libtdrp.so
+libRadx.so            libcontour.so  libgrib.so      libradar.so    libtitan.so
+
+2. build a shared library (ubuntu) that can link to these libraries: build, package and run in Ubuntu container using PyPI install.
+  2z. which ubuntu container is used to build library? Wait!  All I need is a ubuntu container, include RadxEvadF.cc, bring in the library, compile the RadxEvadF.so? then package and upload to PyPI?
+      ubuntu:24.04
+
+      make a dockerfile with ...
+      based on github/lrose-circleci/.circleci/images/build/lrose-hub-2025.Dockerfile
+      docker run -it ubuntu:24.04 
+      install debian release of lrose-core
+      $ apt-get update
+      $ apt-get install -y ./lrose-core-20210217-debian_10.amd64.deb
+      install gcc
+      $ apt-get install -y g++ 
+      $ docker build -t lroselite .
+      compile lroselite.so; export it; 
+
+  2a. include ubuntu shared libraries in PyPI package.
+       g++ -dynamiclib -Wvexing-parse -I./include RadxEvad.cc ./lib/libtoolsa.a ./lib/libphysics.a ./lib/librapmath.a  -o lroselite.dylib
+  2b. install in gateway using pip install 
+3. put .ipynb in jhub repo (with ctypes, load, and run instructions)
+4. give to Zeb
+
+
+Cannot build docker container on amalfi; not enough space.
+Cannot install docker on galapagos because I don't have admin access
+However!  on the gateway, there is ...
+jovyan@jupyter-leavesntwigs:~/lrose-hub/notebooks$ which gcc
+/usr/bin/gcc
+jovyan@jupyter-leavesntwigs:~/lrose-hub/notebooks$ which g++
+/usr/bin/g++
+jovyan@jupyter-leavesntwigs:~/lrose-hub/notebooks$ pwd
+/home/jovyan/lrose-hub/notebooks
+jovyan@jupyter-leavesntwigs:~/lrose-hub/notebooks$ cd $HOME
+jovyan@jupyter-leavesntwigs:~$ ls
+Desktop  lrose-hub  lrose-nightly.ipynb  share  update_workshop_material.ipynb
+jovyan@jupyter-leavesntwigs:~$ pwd
+/home/jovyan
+jovyan@jupyter-leavesntwigs:~$ 
+
+So, I might be able to build the shared library there!  Hmmm.
+
+upload or cut and past RadxEvad.cc 
+MacOS: g++ -dynamiclib -Wvexing-parse -I./include RadxEvad.cc ./lib/libtoolsa.a ./lib/libphysics.a ./lib/librapmath.a  -o lroselite.dylib
+
+Ubuntu:  jovyan@jupyter-leavesntwigs:~/brenda_test$ g++  -I/usr/local/lrose/include RadxEvad.cc -L/usr/local/lrose/lib ./lib/libtoolsa.so ./lib/libphysics.so ./lib/librapmath.so  -o lroselite.dylib
+better: jovyan@jupyter-leavesntwigs:~/brenda_test$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath RadxEvad.cc -o liblroselite.so
+
+/usr/bin/ld: /tmp/cclRDiva.o: in function `_doubleCompare(void const*, void const*)':
+RadxEvad.cc:(.text+0x0): multiple definition of `_doubleCompare(void const*, void const*)'; /tmp/ccfKMs8f.o:RadxEvad.cc:(.text+0x0): first defined here
+/usr/bin/ld: /tmp/cclRDiva.o: in function `RadxEvad':
+RadxEvad.cc:(.text+0x700e): multiple definition of `RadxEvad'; /tmp/ccfKMs8f.o:RadxEvad.cc:(.text+0x700e): first defined here
+collect2: error: ld returned 1 exit status
+
+jovyan@jupyter-leavesntwigs:~/brenda_test$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath RadxEvad.cc -o liblroselite.so
+RadxEvad.cc: In lambda function:
+RadxEvad.cc:334:39: error: cannot convert ‘RadxEvad(const size_t*, size_t, const float*, size_t, const float*, const float*, size_t, float, float, float, float, float, float, float*, float*, float*, float*, float*, float, float, float)::<lambda(const void*, const void*)>’ to ‘__compar_fn_t’ {aka ‘int (*)(const void*, const void*)’}
+  334 |   qsort(vel, nMedian, sizeof(double), _doubleCompare);
+      |                                       ^~~~~~~~~~~~~~
+      |                                       |
+      |                                       RadxEvad(const size_t*, size_t, const float*, size_t, const float*, const float*, size_t, float, float, float, float, float, float, float*, float*, float*, float*, float*, float, float, float)::<lambda(const void*, const void*)>
+In file included from /usr/include/c++/13/cstdlib:79,
+                 from /usr/include/c++/13/bits/stl_algo.h:71,
+                 from /usr/include/c++/13/algorithm:61,
+                 from RadxEvad.cc:3:
+/usr/include/stdlib.h:971:34: note:   initializing argument 4 of ‘void qsort(void*, size_t, size_t, __compar_fn_t)’
+  971 |                    __compar_fn_t __compar) __nonnull ((1, 4));
+      |                    ~~~~~~~~~~~~~~^~~~~~~~
+RadxEvad.cc: In lambda function:
+RadxEvad.cc:334:39: error: cannot convert ‘RadxEvad(const size_t*, size_t, const float*, size_t, const float*, const float*, size_t, float, float, float, float, float, float, float*, float*, float*, float*, float*, float, float, float)::<lambda(const void*, const void*)>’ to ‘__compar_fn_t’ {aka ‘int (*)(const void*, const void*)’}
+  334 |   qsort(vel, nMedian, sizeof(double), _doubleCompare);
+      |                                       ^~~~~~~~~~~~~~
+      |                                       |
+      |                                       RadxEvad(const size_t*, size_t, const float*, size_t, const float*, const float*, size_t, float, float, float, float, float, float, float*, float*, float*, float*, float*, float, float, float)::<lambda(const void*, const void*)>
+In file included from /usr/include/c++/13/cstdlib:79,
+                 from /usr/include/c++/13/bits/stl_algo.h:71,
+                 from /usr/include/c++/13/algorithm:61,
+                 from RadxEvad.cc:3:
+/usr/include/stdlib.h:971:34: note:   initializing argument 4 of ‘void qsort(void*, size_t, size_t, __compar_fn_t)’
+  971 |                    __compar_fn_t __compar) __nonnull ((1, 4));
+
+FIX: I had RadxEvad.cc in the compile/link line twice
+jovyan@jupyter-leavesntwigs:~/brenda_test$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -o liblroseli
+te.so
+
+or maybe better ...
+jovyan@jupyter-leavesntwigs:~/brenda_test$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -o liblroselite.so -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath
+
+Now, try to use it in a notebook.
+Using kernel: lrose-hub-2025
+
+from ctypes import *
+cdll.LoadLibrary("liblroselite.so")
+lroselite = CDLL("liblroselite.so")
+lrose
+
+Error is ...
+---------------------------------------------------------------------------
+OSError                                   Traceback (most recent call last)
+Cell In[6], line 2
+      1 from ctypes import *
+----> 2 cdll.LoadLibrary("liblroselite.so")
+      3 lroselite = CDLL("liblroselite.so")
+      4 lroselite.RadxEvad
+
+File /opt/conda/envs/lrose-hub-2025/lib/python3.14/ctypes/__init__.py:552, in LibraryLoader.LoadLibrary(self, name)
+    551 def LoadLibrary(self, name):
+--> 552     return self._dlltype(name)
+
+File /opt/conda/envs/lrose-hub-2025/lib/python3.14/ctypes/__init__.py:433, in CDLL.__init__(self, name, mode, handle, use_errno, use_last_error, winmode)
+    430 if name:
+    431     name = _os.fspath(name)
+--> 433 self._handle = self._load_library(name, mode, handle, winmode)
+
+File /opt/conda/envs/lrose-hub-2025/lib/python3.14/ctypes/__init__.py:473, in CDLL._load_library(self, name, mode, handle, winmode)
+    471         mode |= _os.RTLD_MEMBER | _os.RTLD_NOW
+    472 self._name = name
+--> 473 return _dlopen(name, mode)
+
+OSError: /usr/local/lrose/lib/librapmath.so: undefined symbol: tdrpIsArgValidN       <<<<<<<<<<============
+
+FIX? try adding tdrp lib to library build ...
+jovyan@jupyter-leavesntwigs:~/brenda_test$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -o liblroselite.so -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath -ltdrp
+
+That worked.
+
+Next error ...
+---------------------------------------------------------------------------
+OSError                                   Traceback (most recent call last)
+Cell In[10], line 2
+      1 from ctypes import *
+----> 2 cdll.LoadLibrary("liblroselite.so")
+      3 lroselite = CDLL("liblroselite.so")
+      4 lroselite.RadxEvad
+
+File /opt/conda/envs/lrose-hub-2025/lib/python3.14/ctypes/__init__.py:552, in LibraryLoader.LoadLibrary(self, name)
+    551 def LoadLibrary(self, name):
+--> 552     return self._dlltype(name)
+
+File /opt/conda/envs/lrose-hub-2025/lib/python3.14/ctypes/__init__.py:433, in CDLL.__init__(self, name, mode, handle, use_errno, use_last_error, winmode)
+    430 if name:
+    431     name = _os.fspath(name)
+--> 433 self._handle = self._load_library(name, mode, handle, winmode)
+
+File /opt/conda/envs/lrose-hub-2025/lib/python3.14/ctypes/__init__.py:473, in CDLL._load_library(self, name, mode, handle, winmode)
+    471         mode |= _os.RTLD_MEMBER | _os.RTLD_NOW
+    472 self._name = name
+--> 473 return _dlopen(name, mode)
+
+OSError: /usr/local/lrose/lib/libtoolsa.so: undefined symbol: BZ2_bzDecompress  <<<<<<<<============
+
+FIX? add libbz?
+ -lbz2
+
+That worked.
+Next error ...
+OSError: /usr/local/lrose/lib/libtoolsa.so: undefined symbol: deflateInit2_
+FIX: add zlib?
+jovyan@jupyter-leavesntwigs:~/brenda_test$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -o liblroselite.so -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath -ltdrp -lbz2 -lz
+
+worked.
+Next error ...
+ BE_is_big_endianA
+OSError: /usr/local/lrose/lib/libtoolsa.so: undefined symbol: BE_is_big_endian
+FIX: add dataport library?
+jovyan@jupyter-leavesntwigs:~/brenda_test$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -o liblroselite.so -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath -ltdrp -lbz2 -lz -ldataport
+
+
+YES! IT worked!!!
+<_FuncPtr object at 0x7fa798e123f0>
+
+
+getting an error with xarry ...
+hpc_url_horizontal_scan = "https://boreas.hpc.ucar.edu:6443/gdex-data/d694517/v2.0_zarr/cfrad.20220525_030910.927_to_20220525_031137.777_SPOL_PrecipSur2_SUR.zarr"
+
+dt_horizontal = xr.open_datatree(hpc_url_horizontal_scan, engine="zarr", decode_timedelta=False)
+
+ImportError: The zarr package is required for working with Zarr stores but could not be imported. Please install it with your package manager (e.g. conda or pip).
+
+FIX:
+!conda install -y  zarr 
+maybe use mamba? or pip?  conda takes a long time!
+YES! mamba worked faster and is available.
+
+With GDEX data set, got a timeout error.
+
+
+-------- 
+7/29/2026
+Just checked on the erad2026 binder site ... we have gcc & g++
+jovyan@jupyter-projectpythia-erad2026-vtwwma91:~/notebooks$ ls /usr/local/lrose/lib
+libadvect.so    libdidss.so     libFiltAlg.so         libgrib.so   libNcxx.so     libRadx.so        libRefract.so   libtdrp.so
+libcidd.so      libdsdata.so    libFiltAlgVirtVol.so  libhydro.so  libphysics.so  librapformats.so  libshapelib.so  libtitan.so
+libcontour.so   libdsserver.so  libFmq.so             libkd.so     libqtplot.so   librapmath.so     libSolo.so      libtoolsa.so
+libdataport.so  libeuclid.so    libgrib2.so           libMdv.so    libradar.so    librapplot.so     libSpdb.so
+jovyan@jupyter-projectpythia-erad2026-vtwwma91:~/notebooks$ which gcc
+/srv/conda/envs/notebook/bin/gcc
+jovyan@jupyter-projectpythia-erad2026-vtwwma91:~/notebooks$ which g+
+jovyan@jupyter-projectpythia-erad2026-vtwwma91:~/notebooks$ which g++
+/srv/conda/envs/notebook/bin/g++
+jovyan@jupyter-projectpythia-erad2026-vtwwma91:~/notebooks$ 
+
+Try to build liblroselite.so
+
+mkdir $HOME/lroselite
+upload results_from_gateway_install/CallRadxEvad.py RadxEvad.cc RadxEvad.hh from modified version ...
+
+jovyan@jupyter-projectpythia-erad2026-vtwwma91:~/lroselite$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -o liblroselite.so -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath -ltdrp -lbz2 -lz -ldataport
+
+built the library, but trying to load it in the notebook gives error ...
+from ctypes import *
+cdll.LoadLibrary("./liblroselite.so")
+
+OSError: libtoolsa.so: cannot open shared object file: No such file or directory
+
+g++ main.cpp -L/path/to/library -l-your-lib -Wl,-rpath,/path/to/library -o your_executable
+
+8/5/2026 testing on Pythia / binderhub ...
+Use this compile command to build the library and resolve the path issue for the lrose libs ...
+jovyan@jupyter-projectpythia-erad2026-0geo0wno:~/notebooks/interop$ g++ -fPIC -shared -I/usr/local/lrose/include RadxEvad.cc -o liblroselite.so -L/usr/local/lrose/lib -ltoolsa -lphysics -lrapmath -ltdrp -lbz2 -lz -ldataport -Wl,-rpath,/usr/local/lrose/lib
+
+upload idealized data
+~/data/VAD/idealized/*.nc
+
+Need to debug RadxEvad.cc with variable # of rays on local machine to debug.
+Latest version is in results_from_testing_variable_rays
+Latest notebook is ~/Downloads/..._interop (7 or 8).ipynb  # this has the extraction of idealized data
+
+For size_t types, use sweep_index = np.zeros([nsweeps], dtype=np.uintp)       <<<<<<<============== VERY IMPORTANT!
