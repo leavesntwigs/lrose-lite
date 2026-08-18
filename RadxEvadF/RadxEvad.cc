@@ -1,5 +1,6 @@
 
 #include <stddef.h>
+#include <algorithm>
 
 // slice and dice the data in python
 // only send what is needed
@@ -9,12 +10,12 @@
 extern "C" 
 {
    void RadxEvad (
-     const size_t *sweep_index, 
+     const size_t *sweep_index,  // array of starting ray number for each sweep 
      const size_t nsweeps,
      const float *rays, 
      const size_t nrays, // rays per sweep
      const float *elevs, // elevation for each sweep
-     const float *azs,   // azimuth for each ray
+     const float *azs,   // azimuth for each ray; same dimension and length as rays
      size_t  nGates,
      float startRangeKm,
      float gateSpacingKm,
@@ -47,9 +48,9 @@ extern "C"
 
 /////////////////////////////////////////////////////
 // define functions to be used for sorting
-
-int _doubleCompare(const void *i, const void *j)
-{
+extern "C" {
+ int _mydoubleCompare(const void *i, const void *j)
+ {
   double *f1 = (double *) i;
   double *f2 = (double *) j;
   if (*f1 < *f2) {
@@ -60,6 +61,8 @@ int _doubleCompare(const void *i, const void *j)
     return 0;
   }
 };
+}
+
 
 void RadxEvad (
  const size_t *sweep_index,
@@ -315,7 +318,7 @@ auto _computeMedianVel = [&](int sliceNum)
   
   // compute median
   
-  qsort(vel, nMedian, sizeof(double), _doubleCompare);
+  qsort(vel, nMedian, sizeof(double), _mydoubleCompare);
 
   // set the value
 
