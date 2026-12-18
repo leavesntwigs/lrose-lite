@@ -6,6 +6,7 @@
 // only send what is needed
 // deal with missing data in python
 // dimension of ht, uu, vv, ww, div = (int) ((profile_max_height - profile_min_height) / profile_height_interval) + 1
+// parameter range_gate_geom_equal is always TRUE, which means the start and end gates are taken from the data
 
 extern "C" 
 {
@@ -31,8 +32,10 @@ extern "C"
      float profile_max_height,
      float profile_min_height,
      float profile_height_interval,
-     int   slice_delta_azimuth
-    );
+     float slice_delta_azimuth,
+     int min_vel_values_per_slice,
+     float max_to_from_direction_error
+   );
 }
 
 #include <vector>
@@ -86,7 +89,9 @@ void RadxEvad (
  float profile_max_height = 20.0,
  float profile_min_height = 0.5,
  float profile_height_interval = 0.5,
- int slice_delta_azimuth = 2
+ float slice_delta_azimuth = 2,
+ int min_vel_values_per_slice = 3,
+ float max_to_from_direction_error = 45 
 ) 
 {
 
@@ -209,16 +214,19 @@ void RadxEvad (
 //  const static int nFourierCoeff = 7;
 //  const static int nDivCoeff = 2;
 
-  int _params_debug = 0;
+  int _params_debug = 3;
   int Params_DEBUG_VERBOSE = 0;
   int Params_DEBUG_EXTRA = 3;
   int _params_slice_delta_azimuth = slice_delta_azimuth;
-  int _params_min_vel_values_per_slice = 3;
+  int _params_min_vel_values_per_slice = 1; // default is 3;
   int _params_n_slices_for_vel_median = 5;
   // int _params_max_to_from_direction_error = 45;
   int _params_max_to_from_direction_error = 182;
   int _params_max_fit_rms_error = 3; 
   int _params_max_missing_sector_size = 90;
+  bool _params_censor_using_thresholds = FALSE;
+  double _params_censor_min_value = -3;
+  double _params_censor_max_value = 70;
 
 #include "RadxEvad.hh"
 
@@ -246,6 +254,7 @@ auto _computeMeanVel = [&](AzSlice &slice)
   }
 
   if (slice.pts.size() == 1) {
+    printf("BELOW vel = %f\n", slice.pts[0].vel);
     slice.meanVel = slice.pts[0].vel;
   }
 
@@ -273,6 +282,7 @@ auto _computeMeanVel = [&](AzSlice &slice)
     slice.meanVel = 0.0;
   } else {
     slice.meanVel = (atan2(meanV, meanU) / M_PI) * _nyquist;
+    printf("BELOW_TAN  vel = %f\n", slice.meanVel);
   }
 
 };
@@ -436,28 +446,29 @@ auto _identifyFolds = [&]()
 
   } // ii
 
-//  if (_params_debug >= Params_DEBUG_EXTRA) {
-//    for (int islice = 0; islice < _nAzSlices; islice++) {
-//      cerr << "slice az, count, meanVel, medianVel: "
-//           << _ring.slices[islice].meanAz << ", "
-//           << _ring.slices[islice].pts.size() << ", "
-//           << _ring.slices[islice].meanVel << ", "
-//           << _ring.slices[islice].medianVel;
-//      if (_ring.slices[islice].foldBoundary) {
-//        cerr << "  ====>> FOLD BOUNDARY <<====";
-//      }
-//      if (_ring.slices[islice].zeroIsodop) {
-//        cerr << "  ====>> ZERO ISODOP <<====";
-//      }
-//      cerr << endl;
-//    }
-//    for (int ii = 0; ii < (int) _ring.zeroIndices.size(); ii++) {
-//      cerr << "  ZERO ISODOP at index: " << _ring.zeroIndices[ii] << endl;
-//    }
-//    for (int ii = 0; ii < (int) _ring.foldIndices.size(); ii++) {
-//      cerr << "  FOLD BOUNDARY at index: " << _ring.foldIndices[ii] << endl;
-//    }
-//  }
+  if (1) { // _params_debug >= Params_DEBUG_EXTRA) {
+    printf(" HERE  _nAzSlices = %d\n", _nAzSlices);
+    for (int islice = 0; islice < _nAzSlices; islice++) {
+      cerr << "slice az, count, meanVel, medianVel: "
+           << _ring.slices[islice].meanAz << ", "
+           << _ring.slices[islice].pts.size() << ", "
+           << _ring.slices[islice].meanVel << ", "
+           << _ring.slices[islice].medianVel;
+      if (_ring.slices[islice].foldBoundary) {
+        cerr << "  ====>> FOLD BOUNDARY <<====";
+      }
+      if (_ring.slices[islice].zeroIsodop) {
+        cerr << "  ====>> ZERO ISODOP <<====";
+      }
+      cerr << endl;
+    }
+    for (int ii = 0; ii < (int) _ring.zeroIndices.size(); ii++) {
+      cerr << "  ZERO ISODOP at index: " << _ring.zeroIndices[ii] << endl;
+    }
+    for (int ii = 0; ii < (int) _ring.foldIndices.size(); ii++) {
+      cerr << "  FOLD BOUNDARY at index: " << _ring.foldIndices[ii] << endl;
+    }
+  }
   
 };
 
@@ -1480,7 +1491,22 @@ auto _computeWindForRing = [&]()
   if (_ring.azError < 0.1) {
     _ring.azError = 0.0;
   }
-  _ring.windSpeed = (_ring.maxVr - _ring.minVr) / 2.0;
+  // WRONG! _ring.windSpeed = (_ring.maxVr - _ring.minVr) / 2.0;
+
+  //_ring.windSpeed = (_ring.maxVr - _ring.minVr) /
+  //  (2.0 * cos(_ring.elev * DEG_TO_RAD));
+
+  double epsilon = 1e-5;
+  if ((_ring.maxVr - _ring.minVr) < epsilon) {
+    _ring.windSpeed = (_ring.maxVr) /
+       (2.0 * cos(_ring.elev * DEG_TO_RAD));
+  } else {
+     _ring.windSpeed = (_ring.maxVr - _ring.minVr) /
+       (2.0 * cos(_ring.elev * DEG_TO_RAD));
+  }
+  // _ring.windSpeed *= 2.0;   // HERE !!! experimenting with * 2.0
+
+// HERE!!! the maxVr and minVr are the same ==> zero windspeed!
 
   // check for validity using to/from azimuth error
 
@@ -1722,7 +1748,7 @@ auto computeSolutionForRing = [&](
 
   // loop through rays, loading up slices with velocity data
 
-  double cosElev = cos(elev * DEG_TO_RAD);
+  // double cosElev = cos(elev * DEG_TO_RAD);
   //const RadxSweep *sweep = _readVol.getSweeps()[isweep];
   //const vector<RadxRay *> &rays = _readVol.getRays();
   int ngood = 0;
@@ -1730,7 +1756,7 @@ auto computeSolutionForRing = [&](
   printf("in computeSolutionForRing: 1 nrays=%zu\n", nrays);
   for (size_t iray = 0; iray < nrays; iray++) { 
     
-    printf("in computeSolutionForRing: 2 iray=%zu\n", iray);
+    // printf("in computeSolutionForRing: 2 iray=%zu\n", iray);
     const float ray = velArray[iray];
 
     // get az
@@ -1748,33 +1774,32 @@ auto computeSolutionForRing = [&](
     if (sliceNum >= _nAzSlices) {
       sliceNum = 0;
     }
-
+    printf("az=%f, iray=%zu,  sliceNum= %d\n", az, iray, sliceNum);
     // get field pointers
 
     ngood++;
     // velMiss = missingVal;  // velFld->getMissingFl32();
     double rayNyquist = nyquist;      // ray->getNyquistMps();
    
-    /* 
-    const Radx::fl32 *censorArray = NULL;
-    Radx::fl32 censorMiss = -9999;
+    float *censorArray = NULL;
+    float censorMiss = -9999;
     if (_params_censor_using_thresholds) {
-      const RadxField *censorFld = ray->getField(_params_censor_field_name);
-      if (censorFld == NULL) {
-        if (_params_debug >= Params_DEBUG_VERBOSE) {
-          cerr << "WARNING - _computeSolutionForRing()" << endl;
-          cerr << "  Cannot find censor field, name: "
-               << _params_censor_field_name << endl;
-          cerr << "  Ray az: " << az << endl;
-        }
-      } else {
-        censorArray = censorFld->getDataFl32();
-        censorMiss = censorFld->getMissingFl32();
-      }
+      //const RadxField *censorFld = ray->getField(_params_censor_field_name);
+      //if (censorFld == NULL) {
+      //  if (_params_debug >= Params_DEBUG_VERBOSE) {
+      //    cerr << "WARNING - _computeSolutionForRing()" << endl;
+      //    cerr << "  Cannot find censor field, name: "
+      //         << _params_censor_field_name << endl;
+      //    cerr << "  Ray az: " << az << endl;
+      //  }
+     // } else {
+      //  censorArray = censorFld->getDataFl32();
+      //  censorMiss = censorFld->getMissingFl32();
+    //   }
     }
-    */
 
     
+    printf("in computeSolutionForRing: 2.5 iray= %zu startGate= %d endGate=%d\n", iray, _ring.startGate, _ring.endGate);
     // loop through gates
     const float *vels = &velArray[iray * nGates]; 
     for (int igate = _ring.startGate; igate <= _ring.endGate; igate++) {
@@ -1783,22 +1808,23 @@ auto computeSolutionForRing = [&](
       }
       // printf("in computeSolutionForRing: 3 igate= %d endGate=%d\n", igate, _ring.endGate);
       // printf("  vels = %f %f %f\n", vels[0], vels[1], vels[2]);
-      double vel = vels[igate] * cosElev;
+      double vel = vels[igate]; //  * cosElev;
       double accept = true;
-      //if (censorArray != NULL) {
-      //  double censor = censorArray[igate];
-      //  if (censor == censorMiss) {
-      //    accept = false;
-      //  } else if (censor < _params_censor_min_value ||
-      //             censor > _params_censor_max_value) {
-      //    accept = false;
-      //  }
-      //}
+      if (censorArray != NULL) {
+        double censor = censorArray[igate];
+        if (censor == censorMiss) {
+          accept = false;
+        } else if (censor < _params_censor_min_value ||
+                   censor > _params_censor_max_value) {
+          accept = false;
+        }
+      }
       if (accept) {
         VelPt pt;
         pt.az = az;
         pt.vel = vel;
         _ring.slices[sliceNum].pts.push_back(pt);
+        printf("sliceNum = %d, igate= %d npts = %zu\n", sliceNum, igate, _ring.slices[sliceNum].pts.size());
       }
     } // igate
 
@@ -2005,11 +2031,13 @@ auto computeSolutionForRing = [&](
       _ring.startGate = 
         (int) ((_ring.startRange - _radxStartRange) / _radxGateSpacing + 0.5);
       if (_ring.startGate < 0) {
+        printf("OOPS, startGate < 0\n");
 	_ring.startGate = 0;
       }
-
+printf("_radxGateSpacing = %f\n", _radxGateSpacing);
       _ring.endGate = (int) ((_ring.endRange - _radxStartRange) / _radxGateSpacing + 0.5);
       if (_ring.endGate > nGates - 1) {
+        printf("OOPS, endGate > nGates-1: nGates = %zu\n", nGates);
 	_ring.endGate = nGates - 1;
       }
 
@@ -2059,7 +2087,6 @@ auto computeSolutionForRing = [&](
 // assume first ray index = 0, we cannot know the total number of rays
       printf("lastRayIdx = %zu, rayIdx = %zu, nsweeps = %zu\n", lastRayIdx, rayIdx, nsweeps);
       size_t nraysForSweep = lastRayIdx - rayIdx + 1;
-if (nraysForSweep > 50 ) exit(1);
       if (computeSolutionForRing(isweep, elev, &rays[rayIdx], nraysForSweep, 
         nGates, azs, nyquist) == 0) {
         ngood++;
