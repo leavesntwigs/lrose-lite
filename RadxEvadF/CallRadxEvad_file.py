@@ -4,7 +4,7 @@ import numpy as np
 import xarray as xr
 import xradar as xd
 
-base_path = "/Users/brenda/PROJECTS/benchmarks/VAD"
+base_path = "/Users/me/PROJECTS/benchmarks/VAD"
 filename = base_path + "/RadxVolumeCanonicalSin.nc"
 
 div_dt = xd.open_datatree(filename)
