@@ -2195,14 +2195,14 @@ printf("_radxGateSpacing = %f\n", _radxGateSpacing);
 
   for (int iz = 0; iz < nZ; iz++) {
     const ProfilePt &pt = _profile.interp[iz];
-    ht[iz] = pt.ht;
-    uu[iz] = pt.uu;
-    vv[iz] = pt.vv;
-    ww[iz] = pt.ww;
+    ht[iz] = (float) pt.ht;
+    uu[iz] = (float) pt.uu;
+    vv[iz] = (float) pt.vv;
+    ww[iz] = (float) pt.ww;
     if (pt.div == missingVal) {
-      div[iz] = pt.div;
+      div[iz] = (float) pt.div;
     } else {
-      div[iz] = pt.div * 1.0e5;
+      div[iz] = (float) pt.div * 1.0e5;
     }
     if (iz < 10) {
       printf("%5.3f %8.2f %8.2f %8.2f %8.2f\n", pt.ht, pt.uu, pt.vv, pt.ww, div[iz]);

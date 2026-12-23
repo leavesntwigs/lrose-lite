@@ -898,3 +898,17 @@ Latest version is in results_from_testing_variable_rays
 Latest notebook is ~/Downloads/..._interop (7 or 8).ipynb  # this has the extraction of idealized data
 
 For size_t types, use sweep_index = np.zeros([nsweeps], dtype=np.uintp)       <<<<<<<============== VERY IMPORTANT!
+
+
+12/18/2026
+Added more parameter files arguments to the RadxEvadF function.
+Building the shared library on Mac:
+ g++ -dynamiclib  RadxEvad_erad2026.cc -I/Users/brenda/lrose/include -L/Users/brenda/lrose/lib  -l toolsa -l physics -l rapmath  -o lroselite.dylib
+
+
+This works, pushed CallRadxEvad_file.py.  
+
+Now, how to keep track of the expected results??? and the input data file?? Wait! 
+This repository is for proof of concept.  The benchmark repository keeps track of the input data and expected results.
+
+Now, deal with the debug output.
